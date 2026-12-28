@@ -251,6 +251,7 @@
     networkmanager = {
       enable = true;
       dns = lib.mkForce "none";
+      settings.main.systemd-resolved = false;
     };
   };
   time.timeZone = "America/Chicago";

@@ -79,6 +79,9 @@ sops updatekeys -y secrets/mullvad.yaml
   clipboard empties when the app you copied from closes.
 - Bluetooth is off at every boot, LE only and without audio. Mod+Alt+B runs `bt`, which turns it on
   or off and says which.
+- DNS only goes to Cloudflare, over TLS and with DNSSEC, or to Mullvad's servers while it's
+  connected. NetworkManager doesn't pass on the servers a network suggests, so a public Wi-Fi's
+  login page may not load.
 - On qajaq, save Wi-Fi networks for all users, so NetworkManager keeps them in
   `/etc/NetworkManager/system-connections`, which persists there.
 - Plasma is configured with plasma-manager in `jaxxen/plasma.nix`. `~/.config` starts empty every
