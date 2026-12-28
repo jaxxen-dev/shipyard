@@ -10,7 +10,7 @@ let
 
   # start audio
 
-  channel = "nixos-26.05";
+  channel = "nixos-26.11";
 
   defaultF = "800";
 
@@ -89,7 +89,12 @@ let
     esac
 
     ${displayLabel}
-    ${nixShell} ${streamlinkCmd}"$url" "$af" 2>/dev/null
+    # YouTube ends a live stream's session after about 6 hours; 130 is streamlink's exit on Ctrl+C
+    while true; do
+      ${nixShell} ${streamlinkCmd}"$url" "$af" 2>/dev/null
+      (( $? == 130 )) && break
+      sleep 1
+    done
   '';
 
   # 234/233 are YouTube's HLS audio formats: https://github.com/yt-dlp/yt-dlp#format-selection

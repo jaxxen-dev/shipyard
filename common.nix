@@ -9,6 +9,7 @@
   ...
 }:
 {
+  system.stateVersion = "26.11";
   nix.settings = {
     auto-optimise-store = true;
     allowed-users = [ "jaxxen" ];
@@ -30,10 +31,8 @@
       "steam-original"
       "steam-run"
       "steam-unwrapped"
-      "claude"
     ];
   };
-  system.stateVersion = "26.05";
   boot = {
     kernelPackages = pkgs.linuxPackages_zen;
     kernelParams = [
@@ -42,12 +41,28 @@
       "page_alloc.shuffle=1"
       "randomize_kstack_offset=on"
       "debugfs=off"
+      "quiet"
+      "udev.log_level=3"
+      "rd.udev.log_level=3"
+      "vt.global_cursor_default=0"
     ];
+    consoleLogLevel = 3;
+    plymouth = {
+      enable = true;
+      font = "${pkgs.maple-mono.NL-Variable}/share/fonts/truetype/MapleMonoNL[wght].ttf";
+    };
+    zswap = {
+      enable = true;
+      maxPoolPercent = 68;
+      acceptThresholdPercent = 100;
+      shrinkerEnabled = false;
+    };
     kernel.sysctl = {
       "fs.file-max" = 524288;
       "vm.max_map_count" = 1048576;
       "vm.page-cluster" = 0;
       "vm.swappiness" = 100;
+      "vm.watermark_boost_factor" = 0;
       "vm.watermark_scale_factor" = 150;
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
@@ -87,6 +102,7 @@
       };
     };
     loader = {
+      timeout = 0;
       systemd-boot.editor = false;
       efi = {
         canTouchEfiVariables = true;
@@ -94,34 +110,38 @@
       };
     };
     tmp.useTmpfs = true;
-    initrd = {
-      kernelModules = [
-        "nvidia"
-        "nvidia_drm"
-        "nvidia_modeset"
-        "nvidia_uvm"
-      ];
-      systemd = {
-        tpm2.enable = false;
-        services.rollback = {
+    initrd.systemd = {
+      tpm2.enable = false;
+      services = {
+        rollback = {
           description = "Rollback @ subvolume";
-          wantedBy = [ "initrd.target" ];
+          requiredBy = [ "sysroot.mount" ];
           requires = [ "dev-mapper-cryptroot.device" ];
           after = [ "dev-mapper-cryptroot.device" ];
           before = [ "sysroot.mount" ];
           unitConfig.DefaultDependencies = false;
-          serviceConfig.Type = "oneshot";
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
           script = ''
             mkdir -p /mnt
-            mount -t btrfs /dev/mapper/cryptroot /mnt
-            btrfs subvolume delete -R /mnt/@
-            btrfs subvolume snapshot /mnt/@blank /mnt/@
-            btrfs subvolume delete -R /mnt/@home
-            btrfs subvolume snapshot /mnt/@blank /mnt/@home
-            btrfs subvolume delete -R /mnt/@var
-            btrfs subvolume snapshot /mnt/@blank /mnt/@var
+            mount -t btrfs -o subvol=/ /dev/mapper/cryptroot /mnt
+            if [ -e /mnt/@ ]; then
+              btrfs subvolume delete -R /mnt/@
+            fi
+            btrfs subvolume create /mnt/@
             umount /mnt
           '';
+        };
+        "systemd-cryptsetup@cryptroot" = {
+          overrideStrategy = "asDropin";
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig = {
+            Restart = "on-failure";
+            RestartMode = "direct";
+            RestartSec = 1;
+          };
         };
       };
     };
@@ -133,26 +153,17 @@
       allowPcr7Change = true;
     };
   };
-  fileSystems = {
-    "/persist".neededForBoot = true;
-    "/home".neededForBoot = true;
-    "/var".neededForBoot = true;
-  };
-  zramSwap = {
-    enable = true;
-    algorithm = "zstd";
-    memoryPercent = 75;
-  };
+  fileSystems."/persist".neededForBoot = true;
   sops = {
-    age.keyFile = "/persist/var/lib/sops-nix/iridium.txt";
+    age.keyFile = "/persist/var/lib/sops-nix/${config.networking.hostName}.txt";
     secrets.fido = {
-      sopsFile = ../secrets/fido.yaml;
+      sopsFile = ./secrets/fido.yaml;
       owner = "root";
       group = "jaxxen";
       mode = "0440";
     };
     secrets.mullvad = {
-      sopsFile = ../secrets/mullvad.yaml;
+      sopsFile = ./secrets/mullvad.yaml;
       key = "number";
       owner = "root";
       group = "root";
@@ -237,7 +248,6 @@
   };
   networking = {
     firewall.enable = true;
-    hostName = "iridium";
     networkmanager = {
       enable = true;
       dns = lib.mkForce "none";
@@ -247,17 +257,10 @@
   console.keyMap = "us";
   i18n.defaultLocale = "en_US.UTF-8";
   hardware = {
-    nvidia = {
-      open = true;
-      modesetting.enable = true;
-      powerManagement.enable = true;
-      package = config.boot.kernelPackages.nvidiaPackages.latest;
-    };
     graphics = {
       enable = true;
       enable32Bit = true;
       extraPackages = with pkgs; [
-        nvidia-vaapi-driver
         vulkan-loader
         vulkan-validation-layers
       ];
@@ -278,20 +281,23 @@
       };
     };
   };
-  # powerManagement.cpuFreqGovernor = "performance";
   security = {
     pam = {
       services = {
         su.rootOK = lib.mkForce false;
-        login.u2f.enable = true;
+        login = {
+          u2f.enable = true;
+          kwallet.enable = lib.mkForce false;
+        };
+        kde.kwallet.enable = lib.mkForce false;
         sudo.u2f.enable = true;
-        ly.u2f.enable = true;
         waylock.u2f.enable = true;
       };
       u2f = {
         enable = true;
         control = "sufficient";
         settings = {
+          origin = "pam://shipyard";
           cue = true;
           cue_prompt = "pam: touch your key...";
           authfile = config.sops.secrets.fido.path;
@@ -308,7 +314,12 @@
     };
   };
   services = {
-    displayManager.ly.enable = true;
+    btrfs.autoScrub.enable = true;
+    desktopManager.plasma6.enable = true;
+    displayManager.sddm = {
+      enable = true;
+      wayland.enable = true;
+    };
     fstrim.enable = true;
     fwupd.enable = true;
     mullvad-vpn = {
@@ -364,11 +375,16 @@
       };
     };
     udisks2.enable = true;
-    udev.extraRules = ''
-      KERNEL=="nvidia_uvm", GROUP="jaxxen", MODE="0660"
-      SUBSYSTEM=="drm", DRIVERS=="nvidia", TAG+="master-of-seat"
-    '';
-    xserver.videoDrivers = [ "nvidia" ];
+  };
+  xdg.portal = {
+    extraPortals = [ pkgs.xdg-desktop-portal-termfilechooser ];
+    config.hyprland = {
+      default = [
+        "hyprland"
+        "gtk"
+      ];
+      "org.freedesktop.impl.portal.FileChooser" = [ "termfilechooser" ];
+    };
   };
   environment = {
     binsh = "${pkgs.dash}/bin/dash";
@@ -377,17 +393,20 @@
       alsa-utils
       qemu_kvm
       sbctl
+      (writeTextDir "share/sddm/themes/breeze/theme.conf.user" ''
+        [General]
+        type=color
+        color=#000000
+      '')
     ];
     pathsToLink = [
       "/share/applications"
       "/share/xdg-desktop-portal"
     ];
+    plasma6.excludePackages = [ pkgs.kdePackages.discover ];
     persistence."/persist" = {
       hideMounts = true;
-      directories = [
-        "/var/lib"
-        "/var/log"
-      ];
+      directories = [ "/var/lib" ];
       files = [ "/etc/machine-id" ];
       users.jaxxen = {
         directories = [
@@ -407,9 +426,10 @@
   programs = {
     gamemode.enable = true;
     hyprland.enable = true;
+    kde-pim.enable = false;
     nh = {
       enable = true;
-      flake = "/home/jaxxen/projects/vessel";
+      flake = "/home/jaxxen/projects/shipyard";
       clean = {
         enable = true;
         dates = "weekly";

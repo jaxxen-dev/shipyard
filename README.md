@@ -2,17 +2,20 @@
   -- Copyright (C) 2026 Jaxxen
   -->
 
-# vessel
+# shipyard
+
+Hardened NixOS for my desktop and laptop: full-disk encryption, login and sudo that open only with a
+FIDO2 security key, Secure Boot, sops-encrypted secrets, and a root filesystem wiped at every boot.
 
 ---
 
 ## Installation
 
-> Check the drive you want Iridium installed to with `lsblk` and adjust line 9 of `iridium/disks.nix` accordingly.
-> If the machine's hardware is new or different, regenerate `hardware-configuration.nix`.
+> Check the drive you want the host installed to with `lsblk` and adjust line 9 of `disks.nix` accordingly.
+> If the machine's hardware is new or different, regenerate `<host>/hardware-configuration.nix`.
 
 ```bash
-./install.sh
+./install.sh <host>
 ```
 
 ---
@@ -48,36 +51,36 @@ Use `pamu2fcfg`:
 - `-r` makes it a resident (discoverable) credential
 - `-u USERNAME` sets the username the credential is for
 - `-n` omits the username from the command's output
-- `-o pam://iridium -i pam://iridium` makes PAM on Iridium the relying party
+- `-o pam://shipyard -i pam://shipyard` makes PAM on every host the relying party
 
 If the first YubiKey is a Bio model:
 
 ```bash
-pamu2fcfg -Vru jaxxen -o pam://iridium -i pam://iridium > ~/fido.txt
+pamu2fcfg -Vru jaxxen -o pam://shipyard -i pam://shipyard > ~/fido.txt
 ```
 
 If the first YubiKey is a non-Bio model:
 
 ```bash
-pamu2fcfg -Nru jaxxen -o pam://iridium -i pam://iridium > ~/fido.txt
+pamu2fcfg -Nru jaxxen -o pam://shipyard -i pam://shipyard > ~/fido.txt
 ```
 
 For each subsequent Bio YubiKey:
 
 ```bash
-pamu2fcfg -Vrn -o pam://iridium -i pam://iridium >> ~/fido.txt
+pamu2fcfg -Vrn -o pam://shipyard -i pam://shipyard >> ~/fido.txt
 ```
 
 For each subsequent non-Bio YubiKey:
 
 ```bash
-pamu2fcfg -Nrn -o pam://iridium -i pam://iridium >> ~/fido.txt
+pamu2fcfg -Nrn -o pam://shipyard -i pam://shipyard >> ~/fido.txt
 ```
 
 Once all your desired keys are added:
 
 ```bash
-cd vessel && \
+cd shipyard && \
 echo "fido: $(cat ~/fido.txt)" > secrets/fido.yaml && \
 SOPS_AGE_KEY=AGE-PLUGIN-FIDO2-RK-1PE25CT \
 nix --extra-experimental-features 'nix-command flakes' shell --inputs-from . age-plugin-fido2-rk nixpkgs#sops -c \

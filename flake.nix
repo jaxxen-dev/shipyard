@@ -5,6 +5,10 @@
 {
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    nixos-hardware = {
+      url = "github:nixos/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -26,24 +30,20 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    plasma-manager = {
+      url = "github:nix-community/plasma-manager";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        home-manager.follows = "home-manager";
+      };
+    };
     age-plugin-fido2-rk = {
       url = "github:nixipi/age-plugin-fido2-rk";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixvim.url = "github:nix-community/nixvim";
-    claude-code = {
-      url = "github:ryoppippi/nix-claude-code";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    ccvm = {
-      url = "github:openccvm/ccvm";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        claude-code.follows = "claude-code";
-      };
-    };
-    rycee-addons = {
-      url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons";
+    llm-agents = {
+      url = "github:numtide/llm-agents.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     reticle = {
@@ -55,18 +55,19 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
-  outputs = inputs @ {
+  outputs = {
     nixpkgs,
+    nixos-hardware,
     disko,
     lanzaboote,
     nixos-eac,
     impermanence,
     sops-nix,
     home-manager,
+    plasma-manager,
     age-plugin-fido2-rk,
     nixvim,
-    claude-code,
-    ccvm,
+    llm-agents,
     reticle,
     nix-awscli2,
     ...
@@ -74,18 +75,14 @@
   let
     system = "x86_64-linux";
     overlays = [
-      (_: _: { claude-code = claude-code.packages.${system}.default; })
+      llm-agents.overlays.shared-nixpkgs
       age-plugin-fido2-rk.overlays.default
       reticle.overlays.default
       nix-awscli2.overlays.default
     ];
-    pkgs = import nixpkgs {
-      inherit system overlays;
-      config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "claude" ];
-    };
+    pkgs = import nixpkgs { inherit system overlays; };
     inherit (nixpkgs) lib;
-  in {
-    nixosConfigurations.iridium = lib.nixosSystem {
+    host = name: modules: lib.nixosSystem {
       inherit system;
       modules = [
         disko.nixosModules.disko
@@ -94,23 +91,31 @@
         impermanence.nixosModules.impermanence
         sops-nix.nixosModules.sops
         home-manager.nixosModules.home-manager
-        ./iridium/disks.nix
-        ./iridium/hardware-configuration.nix
-        ./iridium/configuration.nix
+        ./disks.nix
+        ./${name}/hardware-configuration.nix
+        ./${name}/configuration.nix
         {
           nixpkgs.overlays = overlays;
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
             backupFileExtension = "hm-bak";
-            extraSpecialArgs.addons = inputs.rycee-addons.packages.${system};
             sharedModules = [
-              ccvm.homeModules.ccvm
               nixvim.homeModules.nixvim
+              plasma-manager.homeModules.plasma-manager
             ];
             users.jaxxen = import ./jaxxen/home.nix;
           };
         }
+      ] ++ modules;
+    };
+  in {
+    nixosConfigurations = {
+      galleon = host "galleon" [ ];
+      qajaq = host "qajaq" [
+        "${nixos-hardware}/common/cpu/intel/tiger-lake"
+        nixos-hardware.nixosModules.common-pc-laptop
+        nixos-hardware.nixosModules.common-pc-ssd
       ];
     };
     devShells.${system}.default = import ./shell.nix {

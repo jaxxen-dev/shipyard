@@ -26,10 +26,13 @@
             };
           };
           swap = {
-            size = "8G";
+            size = "32G";
             content = {
               type = "swap";
-              randomEncryption = true;
+              randomEncryption = {
+                keySize = 512;
+                sectorSize = 4096;
+              };
               discardPolicy = "both";
             };
           };
@@ -47,6 +50,8 @@
                 "aes-xts-plain64"
                 "--key-size"
                 "512"
+                "--sector-size"
+                "4096"
                 "--hash"
                 "sha256"
                 "--pbkdf"
@@ -61,20 +66,12 @@
                   "nixos"
                   "-f"
                 ];
-                postCreateHook = ''
-                  (
-                    MNTPOINT=$(mktemp -d)
-                    mount "$device" "$MNTPOINT" -o subvol=/
-                    trap 'umount "$MNTPOINT"; rm -rf "$MNTPOINT"' EXIT
-                    btrfs property set "$MNTPOINT/@blank" ro true
-                  )
-                '';
                 subvolumes = let
                   mountOptions = [
-                    # "noatime"
+                    "noatime"
                     "compress=zstd:1"
-                    "space_cache=v2"
-                    "discard=async"
+                    "nosuid"
+                    "nodev"
                   ];
                 in {
                   "@" = {
@@ -85,28 +82,14 @@
                     mountpoint = "/nix";
                     inherit mountOptions;
                   };
-                  "@home" = {
-                    mountpoint = "/home";
-                    mountOptions = mountOptions ++ [
-                      "nosuid"
-                      "nodev"
-                    ];
-                  };
-                  "@var" = {
-                    mountpoint = "/var";
-                    mountOptions = mountOptions ++ [
-                      "nosuid"
-                      "nodev"
-                    ];
+                  "@log" = {
+                    mountpoint = "/var/log";
+                    mountOptions = mountOptions ++ [ "noexec" ];
                   };
                   "@persist" = {
                     mountpoint = "/persist";
-                    mountOptions = mountOptions ++ [
-                      "nosuid"
-                      "nodev"
-                    ];
+                    inherit mountOptions;
                   };
-                  "@blank" = {};
                 };
               };
             };

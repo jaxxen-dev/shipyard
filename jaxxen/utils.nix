@@ -13,7 +13,6 @@ with pkgs; [
   amass
   bat
   bottom
-  claude-code
   curl
   deadnix
   delta
@@ -30,6 +29,7 @@ with pkgs; [
   killall
   libfido2
   libqalculate
+  llm-agents.claude-code
   netcat-gnu
   nh
   nix-tree

@@ -20,12 +20,17 @@ jobs:
       - name: lint (statix + deadnix)
         run: |
           nix run nixpkgs#statix -- check .
-          nix run nixpkgs#deadnix -- --fail --exclude iridium/hardware-configuration.nix .
+          nix run nixpkgs#deadnix -- --fail --exclude galleon/hardware-configuration.nix qajaq/hardware-configuration.nix -- .
       - name: nix flake check
         run: nix flake check --show-trace --keep-going
-      - name: build iridium toplevel (dry-run)
+      - name: build galleon toplevel (dry-run)
         run: |
-          nix build .#nixosConfigurations.iridium.config.system.build.toplevel \
+          nix build .#nixosConfigurations.galleon.config.system.build.toplevel \
+            --dry-run \
+            --show-trace
+      - name: build qajaq toplevel (dry-run)
+        run: |
+          nix build .#nixosConfigurations.qajaq.config.system.build.toplevel \
             --dry-run \
             --show-trace
       - name: build devshell (dry-run)
